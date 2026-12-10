@@ -96,3 +96,9 @@ tests/                risk score and sizer tests (node:test)
 - `mint_authority` / `freeze_authority` come back as `"yes"` / `"no"` strings; the app
   maps `"no"` to "renounced" before scoring.
 - Reads are public-data only; a wallet address is a public identifier.
+
+## Demo video
+
+`docs/demo-long-tail.mp4` (45 s, silent) walks the three screens: home, the real-data
+dashboard and the demo route. Re-record it with `./scripts/record-demo.sh` while the app
+runs on port 3128.
