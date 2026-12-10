@@ -3,7 +3,7 @@
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useCallback, useEffect, useState } from "react";
-import type { TokenInfo, TokenPnl, WalletBalancesResponse } from "@/lib/types";
+import type { PnlResponse, TokenInfo, TokenPnl, WalletBalancesResponse } from "@/lib/types";
 import { scoreToken } from "@/lib/risk";
 import { pct, shortAddr, usd } from "@/lib/format";
 import { Attribution, LegalNote } from "./Notes";
@@ -124,6 +124,7 @@ export function Dashboard() {
   const wallet = publicKey?.toBase58() ?? "";
   const [data, setData] = useState<WalletBalancesResponse | null>(null);
   const [pnl, setPnl] = useState<TokenPnl[] | null>(null);
+  const [pnlTotals, setPnlTotals] = useState<PnlResponse["totals"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -134,10 +135,13 @@ export function Dashboard() {
     try {
       const [bal, p] = await Promise.all([
         getJson<WalletBalancesResponse>(`/api/wallet?wallet=${wallet}`),
-        getJson<{ pnl: TokenPnl[] }>(`/api/pnl?wallet=${wallet}`).catch(() => ({ pnl: [] })),
+        getJson<PnlResponse>(`/api/pnl?wallet=${wallet}`).catch(
+          () => ({ wallet, pnl: [], totals: { realizedUsd: null, unrealizedUsd: null, tokens: 0 } }),
+        ),
       ]);
       setData(bal);
       setPnl(p.pnl);
+      setPnlTotals(p.totals);
     } catch (e) {
       setError(e instanceof Error ? e.message : "failed");
       setData(null);
@@ -155,7 +159,10 @@ export function Dashboard() {
   }, [connected, wallet, refresh]);
 
   const pnlByAddr = new Map((pnl ?? []).map((p) => [p.address, p]));
-  const totalPnl = (pnl ?? []).reduce((s, p) => s + (p.totalUsd ?? 0), 0);
+  const totalPnl =
+    pnlTotals !== null
+      ? (pnlTotals.realizedUsd ?? 0) + (pnlTotals.unrealizedUsd ?? 0)
+      : (pnl ?? []).reduce((s, p) => s + (p.totalUsd ?? 0), 0);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10">

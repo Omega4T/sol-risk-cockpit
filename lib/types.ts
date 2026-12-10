@@ -7,12 +7,14 @@ export type WalletBalance = {
   valueUsd: number | null;
   change24hPct: number | null;
   poolLiquidityUsd: number | null;
+  tokenType: string;
 };
 
 export type WalletBalancesResponse = {
   wallet: string;
   holdings: WalletBalance[];
   totalValueUsd: number;
+  totalHoldings: number;
 };
 
 export type TokenInfo = {
@@ -30,9 +32,18 @@ export type TokenInfo = {
 export type TokenPnl = {
   address: string;
   symbol: string;
+  name: string;
   realizedUsd: number | null;
   unrealizedUsd: number | null;
   totalUsd: number | null;
+  buyUsd: number | null;
+  sellUsd: number | null;
+};
+
+export type PnlResponse = {
+  wallet: string;
+  pnl: TokenPnl[];
+  totals: { realizedUsd: number | null; unrealizedUsd: number | null; tokens: number };
 };
 
 export type RiskInputs = {

@@ -3,17 +3,33 @@ import { cg, CoingeckoError } from "@/lib/coingecko";
 
 export const revalidate = 60;
 
-/** Shape of Coingecko /onchain/wallets/{address}/balances (only fields we read are typed). */
-type CgBalancesRow = {
-  attributes?: {
-    address?: string;
-    name?: string;
-    symbol?: string;
-    balance?: string | number;
-    price_usd?: string | number | null;
-    value_usd?: string | number | null;
-    price_change_percentage_24h?: string | number | null;
-    pool_liquidity_usd?: string | number | null;
+/**
+ * Shape of Coingecko /onchain/wallets/{address}/balances:
+ * { data: { attributes: { total_value_usd, total_holdings, networks, balances: [...] } } }
+ * Only the fields we read are typed.
+ */
+type CgBalance = {
+  network?: string;
+  address?: string;
+  token_type?: string;
+  name?: string;
+  symbol?: string;
+  decimals?: number;
+  balance?: string | number;
+  price_usd?: string | number | null;
+  value_usd?: string | number | null;
+  h24_price_change_percentage?: string | number | null;
+  total_reserve_in_usd?: string | number | null;
+};
+
+type CgBalances = {
+  data?: {
+    attributes?: {
+      wallet_address?: string;
+      total_value_usd?: string | number | null;
+      total_holdings?: number;
+      balances?: CgBalance[];
+    };
   };
 };
 
@@ -29,25 +45,31 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "A valid Solana wallet address is required" }, { status: 400 });
   }
   try {
-    const data = await cg<{ data?: CgBalancesRow[] }>(`/onchain/wallets/${wallet}/balances`, {
+    const data = await cg<CgBalances>(`/onchain/wallets/${wallet}/balances`, {
       networks: "solana",
     });
-    const holdings = (data.data ?? [])
-      .map((row) => row.attributes)
-      .filter((a): a is NonNullable<CgBalancesRow["attributes"]> => Boolean(a))
-      .map((a) => ({
-        address: a.address ?? "",
-        symbol: a.symbol ?? "?",
-        name: a.name ?? "Unknown",
-        balance: num(a.balance) ?? 0,
-        priceUsd: num(a.price_usd),
-        valueUsd: num(a.value_usd),
-        change24hPct: num(a.price_change_percentage_24h),
-        poolLiquidityUsd: num(a.pool_liquidity_usd),
+    const attrs = data.data?.attributes;
+    const holdings = (attrs?.balances ?? [])
+      .map((b) => ({
+        address: b.address ?? "",
+        symbol: b.symbol ?? "?",
+        name: b.name ?? "Unknown",
+        balance: num(b.balance) ?? 0,
+        priceUsd: num(b.price_usd),
+        valueUsd: num(b.value_usd),
+        change24hPct: num(b.h24_price_change_percentage),
+        poolLiquidityUsd: num(b.total_reserve_in_usd),
+        tokenType: b.token_type ?? "",
       }))
       .sort((x, y) => (y.valueUsd ?? 0) - (x.valueUsd ?? 0));
-    const totalValueUsd = holdings.reduce((s, h) => s + (h.valueUsd ?? 0), 0);
-    return NextResponse.json({ wallet, holdings, totalValueUsd });
+    const totalValueUsd =
+      num(attrs?.total_value_usd) ?? holdings.reduce((s, h) => s + (h.valueUsd ?? 0), 0);
+    return NextResponse.json({
+      wallet,
+      holdings,
+      totalValueUsd,
+      totalHoldings: attrs?.total_holdings ?? holdings.length,
+    });
   } catch (err) {
     const status = err instanceof CoingeckoError ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unknown error";

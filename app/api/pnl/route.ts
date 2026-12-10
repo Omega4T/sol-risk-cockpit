@@ -3,16 +3,32 @@ import { cg, CoingeckoError } from "@/lib/coingecko";
 
 export const revalidate = 60;
 
-type CgPnlRow = {
-  attributes?: {
-    realized_pnl_usd?: string | number | null;
-    unrealized_pnl_usd?: string | number | null;
-    total_pnl_usd?: string | number | null;
-    token?: { address?: string; symbol?: string };
-  };
+/**
+ * Shape of Coingecko /onchain/wallets/{address}/pnl:
+ * { data: { attributes: { total_realized_pnl_usd, total_unrealized_pnl_usd, total_tokens, token_stats: [...] } } }
+ */
+type CgTokenStat = {
+  network?: string;
+  address?: string;
+  name?: string;
+  symbol?: string;
+  realized_pnl_usd?: string | number | null;
+  unrealized_pnl_usd?: string | number | null;
+  total_buy_usd?: string | number | null;
+  total_sell_usd?: string | number | null;
 };
 
-type CgPnl = { data?: CgPnlRow[] | CgPnlRow };
+type CgPnl = {
+  data?: {
+    attributes?: {
+      wallet_address?: string;
+      total_realized_pnl_usd?: string | number | null;
+      total_unrealized_pnl_usd?: string | number | null;
+      total_tokens?: number;
+      token_stats?: CgTokenStat[];
+    };
+  };
+};
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -27,19 +43,30 @@ export async function GET(req: Request) {
   }
   try {
     const data = await cg<CgPnl>(`/onchain/wallets/${wallet}/pnl`, { networks: "solana" });
-    const raw = data.data ?? [];
-    const list: CgPnlRow[] = Array.isArray(raw) ? raw : [raw];
-    const rows = list
-      .map((r) => r.attributes)
-      .filter((a): a is NonNullable<CgPnlRow["attributes"]> => Boolean(a))
-      .map((a) => ({
-        address: a.token?.address ?? "",
-        symbol: a.token?.symbol ?? "?",
-        realizedUsd: num(a.realized_pnl_usd),
-        unrealizedUsd: num(a.unrealized_pnl_usd),
-        totalUsd: num(a.total_pnl_usd),
-      }));
-    return NextResponse.json({ wallet, pnl: rows });
+    const attrs = data.data?.attributes;
+    const pnl = (attrs?.token_stats ?? []).map((s) => {
+      const realized = num(s.realized_pnl_usd);
+      const unrealized = num(s.unrealized_pnl_usd);
+      return {
+        address: s.address ?? "",
+        symbol: s.symbol ?? "?",
+        name: s.name ?? "",
+        realizedUsd: realized,
+        unrealizedUsd: unrealized,
+        totalUsd: realized === null && unrealized === null ? null : (realized ?? 0) + (unrealized ?? 0),
+        buyUsd: num(s.total_buy_usd),
+        sellUsd: num(s.total_sell_usd),
+      };
+    });
+    return NextResponse.json({
+      wallet,
+      pnl,
+      totals: {
+        realizedUsd: num(attrs?.total_realized_pnl_usd),
+        unrealizedUsd: num(attrs?.total_unrealized_pnl_usd),
+        tokens: attrs?.total_tokens ?? pnl.length,
+      },
+    });
   } catch (err) {
     const status = err instanceof CoingeckoError ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unknown error";
