@@ -99,6 +99,6 @@ tests/                risk score and sizer tests (node:test)
 
 ## Demo video
 
-`docs/demo-long-tail.mp4` (45 s, silent) walks the three screens: home, the real-data
-dashboard and the demo route. Re-record it with `./scripts/record-demo.sh` while the app
-runs on port 3128.
+[`docs/demo-long-tail.mp4`](docs/demo-long-tail.mp4) (45 s, silent) walks the three
+screens: home, the real-data dashboard and the demo route. Re-record it with
+`./scripts/record-demo.sh` while the app runs on port 3128.
